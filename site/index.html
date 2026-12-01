@@ -1709,6 +1709,13 @@ function applyData(data, first) {
   updateHeaderText();
   if (first) {
     const m = location.hash.match(/^#p(\d+)$/);
+    // ลิงก์ตรงถึงคนที่ไม่มีผลวัดในเดือนล่าสุด (เช่น ต้นเดือน) → เปิดเดือนล่าสุดที่คนนั้นมีข้อมูลแทนการเด้งกลับหน้าภาพรวม
+    const f = m && FULL.drivers.find(d => d.id === +m[1]);
+    if (f && !DATA.drivers.some(d => d.id === f.id)) {
+      const ms = [...new Set(f.all.map(r => r.date.slice(0, 7)))].sort();
+      month = ms.length ? ms[ms.length - 1] : 'ALL'; DATA = enrich(sliceMonth(RAW, month));
+      renderMonthSel(); buildFilters(); updateHeaderText(); if (EX.inited) exRefresh();
+    }
     if (m && DATA.drivers.some(d => d.id === +m[1])) { selectPerson(+m[1]); return; }
   }
   fillSelect(); render();
