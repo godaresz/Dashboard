@@ -298,7 +298,28 @@ a.ex-btn{text-decoration:none}
 .sm-det summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
 .sm-det .al-names{margin-top:8px}
 .sm-bad-t{color:var(--crit-ink)}.sm-ok-t{color:var(--good-ink)}
-.sm-seg{margin:0 0 10px}
+.sm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px}
+.sm-seg{margin:0}
+.sm-sort{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2)}
+.sm-sort select{min-width:0;width:auto;font-size:13px;padding:4px 8px}
+.sm-print{font:inherit;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--border);background:var(--surface-2);color:var(--text);border-radius:8px;padding:6px 12px;min-height:34px;margin-left:auto}
+.sm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:10px}
+.sm-card{border:1px solid var(--border);border-left:4px solid var(--good);border-radius:12px;padding:8px 10px 6px;background:var(--surface);min-width:0}
+.sm-card.fail{border-left-color:#c92a2a}.sm-card.none{border-left-color:var(--border)}
+.sm-ch{font-weight:700;overflow-wrap:anywhere}
+.sm-ch .namebtn{font-weight:700;text-align:left}
+.sm-cm{font-size:12.5px;color:var(--text-3)}
+.sm-cs{font-size:13px;margin:2px 0 4px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.sm-cs .n{font-size:12px;color:var(--text-2)}
+.sm-cf{font-size:12px;color:var(--text-2)}
+.sm-empty{height:92px;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--text-3);background:var(--surface-2);border-radius:8px}
+.sp{width:100%;height:auto;display:block}
+.sp-ref{stroke:var(--ref);stroke-width:1;stroke-dasharray:3 3}
+.sp-l-sys{fill:none;stroke:var(--sys);stroke-width:1.6;stroke-linejoin:round}.sp-l-dia{fill:none;stroke:var(--dia);stroke-width:1.6;stroke-linejoin:round}
+.sp-d-sys{fill:var(--sys)}.sp-d-dia{fill:var(--dia)}.sp-over{fill:#c92a2a}
+.sp-t{font-size:8px;fill:var(--text-3)}
+.sm-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--text-2);margin:0 0 10px}
+.sm-leg i{display:inline-block;width:14px;height:0;border-top:3px solid;vertical-align:middle;margin-right:4px}
 .sm-seg button{display:inline-flex;gap:4px}
 #smPeopleTable tr.click{cursor:pointer}
 tr.sm-sel td{background:var(--surface-2);font-weight:600}
@@ -590,9 +611,15 @@ tbody tr.click{transition:background .15s}
     </div>
     <div class="card" id="smPeopleCard">
       <h2 id="smPeopleTitle">รายชื่อแต่ละคน</h2>
-      <div class="desc">ผลของแต่ละคนในเดือนที่เลือก · กดหัวคอลัมน์เพื่อเรียง · กดชื่อเพื่อดูประวัติรายคน</div>
-      <div class="seg sm-seg" id="smSeg" role="group" aria-label="กรองรายชื่อตามผล"></div>
-      <div class="tbl-wrap" tabindex="0" role="region" aria-label="ตารางรายชื่อแต่ละคน (เลื่อนดูได้)"><table id="smPeopleTable"></table></div>
+      <div class="desc" id="smPeopleDesc"></div>
+      <div class="sm-bar">
+        <div class="seg sm-seg" id="smSeg" role="group" aria-label="กรองรายชื่อตามผล"></div>
+        <div class="seg sm-seg" id="smView" role="group" aria-label="รูปแบบการแสดงรายชื่อ"><button type="button" data-v="grid">📈 กราฟรายคน</button><button type="button" data-v="table">📋 ตาราง</button></div>
+        <label class="sm-sort" for="smSortSel">เรียงตาม <select id="smSortSel"></select></label>
+        <button type="button" class="sm-print" id="smPrint">🖨 พิมพ์ / PDF</button>
+      </div>
+      <div class="sm-grid" id="smGrid"></div>
+      <div class="tbl-wrap hidden" id="smTableWrap" tabindex="0" role="region" aria-label="ตารางรายชื่อแต่ละคน (เลื่อนดูได้)"><table id="smPeopleTable"></table></div>
     </div>
     </div>
 
@@ -971,7 +998,7 @@ function renderOverview() {
 
 // ================= สรุปรายเดือน =================
 // ผ่าน = ไม่เกิน 140/90 · ผ่านทั้งเดือน = ทุกครั้งที่วัดในเดือนนั้นผ่านหมด · ใช้ข้อมูลทุกเดือน (FULL) ตามตัวกรองประเภท/กะ ไม่ขึ้นกับตัวเลือกเดือนด้านบน
-let smMonth = null, smFilter = 'ALL', smSortKey = 'st', smSortDir = 1;
+let smMonth = null, smFilter = 'ALL', smSortKey = 'st', smSortDir = 1, smView = 'grid';
 const SM_OK = '#1b7f3b', SM_BAD = '#c92a2a';
 function monthStats(ds) {
   const M = {}, blank = () => ({ people: 0, allPass: 0, someFail: 0, n: 0, pass: 0, fail: 0, passAllN: 0, failPplN: 0 });
@@ -988,6 +1015,50 @@ function monthStats(ds) {
   return M;
 }
 const pctTxt = (a, b) => b ? Math.round(a / b * 1000) / 10 + '%' : '–';
+// กราฟเล็กของคนหนึ่งคน (SVG ตรง ๆ — เร็ว พิมพ์ได้ ไม่ต้องสร้าง Chart.js หลายสิบตัว) แกน x = วันที่ของเดือนที่เลือก ใช้ร่วมกันทุกคน
+function smSvg(d, dates) {
+  const rs = d.all.filter(r => r.date.startsWith(smMonth)).sort((a, b) => a.date.localeCompare(b.date) || (a.period === 'เช้า' ? -1 : 1));
+  if (!rs.length) return '<div class="sm-empty">ไม่มีผลวัดในเดือนนี้</div>';
+  const W = 230, H = 96, L = 24, R = 6, T = 6, B = 15, lo = 60, hi = 180, idx = Object.fromEntries(dates.map((x, i) => [x, i]));
+  const X = r => L + ((idx[r.date] + .5 + (r.period === 'เช้า' ? -.22 : r.period === 'บ่าย' ? .22 : 0)) / dates.length) * (W - L - R);
+  const Y = v => (T + (1 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (H - T - B)).toFixed(1);
+  const line = k => { const pts = rs.filter(r => r[k] != null).map(r => `${X(r).toFixed(1)},${Y(r[k])}`); return pts.length > 1 ? `<polyline class="sp-l-${k === 'sys' ? 'sys' : 'dia'}" points="${pts.join(' ')}"/>` : ''; };
+  const dots = k => rs.filter(r => r[k] != null).map(r => { const bad = r[k] >= (k === 'sys' ? 140 : 90); return `<circle class="${bad ? 'sp-over' : 'sp-d-' + k}" cx="${X(r).toFixed(1)}" cy="${Y(r[k])}" r="${bad ? 3 : 2.3}"><title>${dShort(r.date)}${r.period ? ' ' + r.period : ''} · ${r.sys ?? '–'}/${r.dia ?? '–'}${r.pulse ? ' · ชีพจร ' + r.pulse : ''}</title></circle>`; }).join('');
+  const S = rs.map(r => r.sys).filter(Boolean), D = rs.map(r => r.dia).filter(Boolean), f = rs.filter(r => LV[r.st].over).length;
+  return `<svg class="sp" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.name)}: วัด ${rs.length} ครั้ง ไม่ผ่าน ${f} ครั้ง ความดันเฉลี่ย ${r0(avg(S))}/${r0(avg(D))}">
+    <line class="sp-ref" x1="${L}" x2="${W - R}" y1="${Y(140)}" y2="${Y(140)}"/><line class="sp-ref" x1="${L}" x2="${W - R}" y1="${Y(90)}" y2="${Y(90)}"/>
+    <text class="sp-t" x="${L - 3}" y="${+Y(140) + 3}" text-anchor="end">140</text><text class="sp-t" x="${L - 3}" y="${+Y(90) + 3}" text-anchor="end">90</text>
+    <text class="sp-t" x="${L}" y="${H - 3}">${dShort(dates[0])}</text><text class="sp-t" x="${W - R}" y="${H - 3}" text-anchor="end">${dShort(dates[dates.length - 1])}</text>
+    ${line('sys')}${line('dia')}${dots('dia')}${dots('sys')}</svg>`;
+}
+function smCard(x, dates) {
+  const d = x.d, rs = d.all.filter(r => r.date.startsWith(smMonth)), S = rs.map(r => r.sys).filter(Boolean), D = rs.map(r => r.dia).filter(Boolean);
+  const st = { ok: '<b class="sm-ok-t">✅ ผ่านทั้งเดือน</b>', fail: '<b class="sm-bad-t">❌ ไม่ผ่าน</b>', none: '<b class="sub">⚪ ไม่มีผลวัด</b>' }[x.st];
+  return `<article class="sm-card ${x.st}"><div class="sm-ch"><button class="namebtn" type="button" data-id="${d.id}">${esc(d.name)}</button>${NB(d)}</div>
+    <div class="sm-cm">${esc(tag(d))} · กะ ${esc(d.shift)}</div>
+    <div class="sm-cs">${st}${x.n ? `<span class="n">วัด ${x.n} · ผ่าน ${x.p} · ไม่ผ่าน ${x.f}</span>` : ''}</div>
+    ${smSvg(d, dates)}
+    ${x.n ? `<div class="sm-cf">เฉลี่ย ${r0(avg(S))}/${r0(avg(D))} · สูงสุด ${S.length ? Math.max(...S) : '–'}/${D.length ? Math.max(...D) : '–'}</div>` : ''}</article>`;
+}
+// พิมพ์ / บันทึกเป็น PDF: กราฟรายคนทั้งหมดในหน้าเดียวต่อเนื่อง (A4 แนวนอน หลายคอลัมน์)
+function smPrint(shown, dates) {
+  const w = window.open('', '_blank');
+  if (!w) { alert('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาต pop-up แล้วลองอีกครั้ง'); return; }
+  const c = n => css(n) || '#888', segTxt = { ALL: 'ทุกคน', fail: 'เฉพาะที่ไม่ผ่าน', ok: 'เฉพาะที่ผ่านทั้งเดือน', none: 'เฉพาะที่ไม่มีผลวัด' }[smFilter];
+  const cur = [group === 'ALL' ? 'ทุกประเภท' : group, shift === 'ALL' ? 'ทุกกะ' : 'กะ ' + shift, segTxt].join(' · ');
+  w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>กราฟความดันรายคน ${esc(monthLabel(smMonth))}</title><style>
+    body{font-family:"IBM Plex Sans Thai",Tahoma,sans-serif;margin:14px;color:#111;background:#fff}h1{font-size:17px;margin:0 0 2px}.m{font-size:12px;color:#444;margin-bottom:8px}
+    .g{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.sm-card{border:1px solid #bbb;border-left:4px solid #1b7f3b;border-radius:8px;padding:5px 7px;break-inside:avoid;font-size:11px}.sm-card.fail{border-left-color:#c92a2a}.sm-card.none{border-left-color:#bbb}
+    .sm-ch{font-weight:700}.sm-ch button{all:unset;font-weight:700}.sm-cm,.sm-cf,.n{color:#555;font-size:10px}.sm-cs{display:flex;flex-wrap:wrap;gap:0 6px}.sm-ok-t{color:#0b6b0b}.sm-bad-t{color:#9e2020}.sub{color:#555}
+    .sp{width:100%;height:auto}.sp-ref{stroke:#888;stroke-width:1;stroke-dasharray:3 3}.sp-l-sys{fill:none;stroke:${c('--sys')};stroke-width:1.6}.sp-l-dia{fill:none;stroke:${c('--dia')};stroke-width:1.6}
+    .sp-d-sys{fill:${c('--sys')}}.sp-d-dia{fill:${c('--dia')}}.sp-over{fill:#c92a2a}.sp-t{font-size:8px;fill:#555}.sm-empty{height:70px;display:flex;align-items:center;justify-content:center;color:#777;font-size:11px;background:#f3f3f3}
+    .f{margin-top:8px;font-size:11px;color:#555}.leg{font-size:11px;margin-bottom:6px}@page{size:A4 landscape;margin:10mm}</style></head><body>
+    <h1>กราฟความดันรายคน — ${esc(monthLabel(smMonth))}${smMonth === TH_TODAY().slice(0, 7) ? ' (ยังไม่จบเดือน)' : ''}</h1><div class="m">${esc(cur)} · ${shown.length} คน · พิมพ์เมื่อ ${esc(new Date().toLocaleString('th-TH'))}</div>
+    <div class="leg"><b style="color:${c('--sys')}">━</b> ตัวบน &nbsp; <b style="color:${c('--dia')}">━</b> ตัวล่าง &nbsp; ┅ เกณฑ์ 140 / 90 &nbsp; <b style="color:#c92a2a">●</b> เกินเกณฑ์</div>
+    <div class="g">${shown.map(x => smCard(x, dates).replace(/<button[^>]*>/, '<span>').replace('</button>', '</span>')).join('')}</div>
+    <div class="f">Made By Suwarot Thanabat · L150081</div><script>window.onload=()=>{window.print()}<\/script></body></html>`);
+  w.document.close();
+}
 function renderMonthly() {
   if (!FULL) return;
   const ds = FULL.drivers.filter(d => (group === 'ALL' || d.group === group) && (shift === 'ALL' || d.shift === shift));
@@ -1053,10 +1124,23 @@ function renderMonthly() {
   $('smSeg').innerHTML = SEGS.map(([k, l]) => `<button type="button" data-v="${k}" class="${k === smFilter ? 'on' : ''}" aria-pressed="${k === smFilter}">${l} ${cnt(k)}</button>`).join('');
   $('smSeg').querySelectorAll('button').forEach(b => b.onclick = () => { smFilter = b.dataset.v; renderMonthly(); });
   $('smPeopleTitle').textContent = `รายชื่อแต่ละคน · ${monthLabel(smMonth)}`;
+  $('smPeopleDesc').textContent = smView === 'grid' ? 'กราฟความดันของแต่ละคนในเดือนที่เลือก (ใช้แกนวันที่เดียวกันทุกคน เทียบกันได้) · ชี้ที่จุดเพื่อดูค่า · กดชื่อเพื่อดูประวัติรายคน' : 'ผลของแต่ละคนในเดือนที่เลือก · กดหัวคอลัมน์เพื่อเรียง · กดชื่อเพื่อดูประวัติรายคน';
   const RANK = { fail: 0, ok: 1, none: 2 }, byName = (a, c) => a.d.name.localeCompare(c.d.name, 'th');
   const cmp = { st: (a, c) => RANK[a.st] - RANK[c.st] || c.f - a.f || byName(a, c), name: byName, grp: (a, c) => (a.d.plate || a.d.group).localeCompare(c.d.plate || c.d.group, 'th') || byName(a, c),
     shift: (a, c) => a.d.shift.localeCompare(c.d.shift) || byName(a, c), n: (a, c) => a.n - c.n || byName(a, c), p: (a, c) => a.p - c.p || byName(a, c), f: (a, c) => a.f - c.f || byName(a, c) }[smSortKey] || (() => 0);
   const shown = rows.filter(x => smFilter === 'ALL' || x.st === smFilter).sort((a, c) => cmp(a, c) * smSortDir);
+  // ---- มุมมอง: กราฟรายคน (ค่าเริ่มต้น) / ตาราง
+  const SORTS = [['st:1', 'ผลเดือนนี้ (ไม่ผ่านก่อน)'], ['f:-1', 'ไม่ผ่านมากสุด'], ['n:-1', 'วัดมากสุด'], ['name:1', 'ชื่อ ก–ฮ'], ['grp:1', 'ทะเบียน / ประเภท'], ['shift:1', 'กะ']];
+  const curSort = `${smSortKey}:${smSortDir}`;
+  $('smSortSel').innerHTML = SORTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('') + (SORTS.some(x => x[0] === curSort) ? '' : `<option value="${curSort}">เรียงตามคอลัมน์ที่กด</option>`);
+  $('smSortSel').value = curSort;
+  $('smView').innerHTML = [['grid', '📈 กราฟรายคน'], ['table', '📋 ตาราง']].map(([k, l]) => `<button type="button" data-v="${k}" class="${k === smView ? 'on' : ''}" aria-pressed="${k === smView}">${l}</button>`).join('');
+  $('smView').querySelectorAll('button').forEach(bt => bt.onclick = () => { smView = bt.dataset.v; renderMonthly(); });
+  $('smGrid').classList.toggle('hidden', smView !== 'grid'); $('smTableWrap').classList.toggle('hidden', smView !== 'table'); $('smSortSel').closest('label').classList.toggle('hidden', smView !== 'grid');
+  const dates = [...new Set(ds.flatMap(d => d.all.filter(r => r.date.startsWith(smMonth)).map(r => r.date)))].sort();
+  $('smGrid').innerHTML = (smView === 'grid' ? `<div class="sm-leg" style="grid-column:1/-1"><span><i style="border-color:var(--sys)"></i>ตัวบน</span><span><i style="border-color:var(--dia)"></i>ตัวล่าง</span><span><i style="border-top-style:dashed;border-color:var(--ref)"></i>เกณฑ์ 140 / 90</span><span><b style="color:#c92a2a">●</b> จุดสีแดง = เกินเกณฑ์</span></div>` + (shown.map(x => smCard(x, dates)).join('') || '<div class="empty" style="grid-column:1/-1">ไม่มีรายชื่อในกลุ่มนี้</div>') : '');
+  $('smGrid').querySelectorAll('.namebtn').forEach(bt => bt.onclick = () => { const id = +bt.dataset.id; if (!DATA.drivers.some(x => x.id === id)) setMonth(smMonth); selectPerson(id); });
+  $('smPrint').onclick = () => smPrint(shown, dates);
   const COLS = [['name', 'ชื่อ – สกุล', 0], ['grp', 'ทะเบียน / ประเภท', 0], ['shift', 'กะ', 0], ['n', 'วัด (ครั้ง)', 1], ['p', 'ผ่าน (ครั้ง)', 1], ['f', 'ไม่ผ่าน (ครั้ง)', 1], ['st', 'ผลเดือนนี้', 0]];
   const stTxt = { ok: '<span class="sm-ok-t">✅ ผ่านทั้งเดือน</span>', fail: '<span class="sm-bad-t">❌ ไม่ผ่าน</span>', none: '<span class="sub">⚪ ไม่มีผลวัด</span>' };
   $('smPeopleTable').innerHTML = `<thead><tr>${COLS.map(([k, l, num]) => `<th data-k="${k}" class="${num ? 'num' : ''}" tabindex="0" aria-sort="${k === smSortKey ? (smSortDir > 0 ? 'ascending' : 'descending') : 'none'}">${l}${k === smSortKey ? (smSortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
@@ -1749,6 +1833,7 @@ function buildFilters() {
 }
 $('pShot').onclick = personShot;
 $('smMonth').onchange = e => { smMonth = e.target.value; renderMonthly(); };
+$('smSortSel').onchange = e => { const [k, d] = e.target.value.split(':'); smSortKey = k; smSortDir = +d; renderMonthly(); };
 const qEl = $('q');
 qEl.addEventListener('input', () => {
   query = qEl.value.trim();
