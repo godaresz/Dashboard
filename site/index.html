@@ -11,6 +11,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="firebase-config.js"></script>
 <script src="notes.js?v=__BUILD_ID__"></script>
+<script src="xlsx-writer.js?v=__BUILD_ID__"></script>
 <style>
 :root{
   color-scheme: light;
@@ -291,6 +292,8 @@ a.ex-btn{text-decoration:none}
 .sm-pick label{font-size:13px;font-weight:600;color:var(--text-2)}
 .sm-pick select{min-width:0;width:auto;font-weight:600}
 .sm-scope{font-size:13px;color:var(--text-3)}
+.sm-xlsx{font:inherit;font-size:14px;font-weight:600;border:0;border-radius:10px;padding:8px 14px;min-height:38px;cursor:pointer;color:#fff;background:#1b7f3b;margin-left:auto}
+.sm-xlsx:disabled{opacity:.6;cursor:progress}
 .sm-note{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink);font-size:13.5px}
 .sm-ok .v{color:var(--good-ink)}.sm-bad .v{color:var(--crit-ink)}
 .chart-box.sm{height:220px;margin-bottom:12px}
@@ -581,7 +584,7 @@ tbody tr.click{transition:background .15s}
     <div class="card">
       <h2>สรุปรายเดือน</h2>
       <div class="desc"><b>ผ่าน</b> = ค่าที่วัดไม่เกิน 140/90 · <b>ผ่านทั้งเดือน</b> = ทุกครั้งที่วัดในเดือนนั้นผ่านหมด · <b>ไม่ผ่าน</b> = มีอย่างน้อย 1 ครั้งที่เกิน 140/90 · นับตามตัวกรองประเภท/กะด้านบน (วัดวันละ 2 ครั้ง นับทุกครั้ง)</div>
-      <div class="sm-pick"><label for="smMonth">เดือน</label><select id="smMonth"></select><span class="sm-scope" id="smScope"></span></div>
+      <div class="sm-pick"><label for="smMonth">เดือน</label><select id="smMonth"></select><span class="sm-scope" id="smScope"></span><button type="button" class="sm-xlsx" id="smXlsx" title="ดึงสรุปรายเดือน ตาราง และกราฟ เป็นไฟล์ Excel (กราฟแก้ไขต่อใน Excel ได้)">📥 ดึงเป็น Excel (พร้อมกราฟ)</button></div>
       <div class="sm-note hidden" id="smNote" role="status"></div>
       <div class="kpis" id="smKpis"></div>
     </div>
@@ -998,7 +1001,7 @@ function renderOverview() {
 
 // ================= สรุปรายเดือน =================
 // ผ่าน = ไม่เกิน 140/90 · ผ่านทั้งเดือน = ทุกครั้งที่วัดในเดือนนั้นผ่านหมด · ใช้ข้อมูลทุกเดือน (FULL) ตามตัวกรองประเภท/กะ ไม่ขึ้นกับตัวเลือกเดือนด้านบน
-let smMonth = null, smFilter = 'ALL', smSortKey = 'st', smSortDir = 1, smView = 'grid';
+let smMonth = null, smFilter = 'ALL', smSortKey = 'st', smSortDir = 1, smView = 'grid', SM = null;
 const SM_OK = '#1b7f3b', SM_BAD = '#c92a2a';
 function monthStats(ds) {
   const M = {}, blank = () => ({ people: 0, allPass: 0, someFail: 0, n: 0, pass: 0, fail: 0, passAllN: 0, failPplN: 0 });
@@ -1039,6 +1042,77 @@ function smCard(x, dates) {
     <div class="sm-cs">${st}${x.n ? `<span class="n">วัด ${x.n} · ผ่าน ${x.p} · ไม่ผ่าน ${x.f}</span>` : ''}</div>
     ${smSvg(d, dates)}
     ${x.n ? `<div class="sm-cf">เฉลี่ย ${r0(avg(S))}/${r0(avg(D))} · สูงสุด ${S.length ? Math.max(...S) : '–'}/${D.length ? Math.max(...D) : '–'}</div>` : ''}</article>`;
+}
+// ---- ดึงสรุปรายเดือนเป็น Excel พร้อมกราฟของ Excel จริง (xlsx-writer.js + JSZip โหลดเมื่อกดครั้งแรก)
+const loadedLibs = {};
+function loadLib(src, test) {
+  if (test()) return Promise.resolve();
+  return loadedLibs[src] || (loadedLibs[src] = new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => { delete loadedLibs[src]; bad(new Error('load ' + src)); }; document.head.appendChild(sc); }));
+}
+async function smExcel() {
+  if (!SM) return;
+  const btn = $('smXlsx'), label = btn.textContent; btn.disabled = true; btn.textContent = '⏳ กำลังสร้างไฟล์…';
+  try {
+    await loadLib('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', () => window.JSZip);
+    const { M, months, cur, rows, dates, thisMonth, gs } = SM, mlabel = monthLabel(smMonth), pct = (a, b) => b ? a / b : 0;
+    const H = (...t) => t.map(v => ({ v, s: 'h' })), T = (v, s) => ({ v, s: s || 'txt' });
+    const scope = (group === 'ALL' ? 'ทุกประเภท' : group) + ' · ' + (shift === 'ALL' ? 'ทุกกะ' : 'กะ ' + shift);
+    const COL = { ok: '1B7F3B', bad: 'C92A2A', sys: '2A78D6', dia: 'EB6834', ref: '888888' };
+    const stat = e => [e.people, e.allPass, e.someFail, e.n, e.pass, e.fail].map(v => ({ v, s: 'int' })).concat([{ v: pct(e.fail, e.n), s: 'pct' }]);
+    const HDR = first => H(first, 'คนที่วัด', 'ผ่านทั้งเดือน (คน)', 'ไม่ผ่าน (คน)', 'วัดทั้งหมด (ครั้ง)', 'ผ่าน (ครั้ง)', 'ไม่ผ่าน (ครั้ง)', '% ไม่ผ่าน');
+    const wide = [24, 11, 18, 13, 17, 12, 14, 11];
+    // 1) สรุปรายเดือน + กราฟเทียบทุกเดือน + ตัวเลขเดือนที่เลือก
+    const s1 = [HDR('เดือน')]; months.forEach(m => s1.push([T(monthLabel(m) + (m === thisMonth ? ' (ยังไม่จบเดือน)' : ''))].concat(stat(M[m]))));
+    s1.push([], [{ v: `เดือนที่เลือก: ${mlabel}`, s: 'title' }],
+      [T('ผ่านทั้งเดือน', 'ok'), { v: cur.allPass, s: 'int' }, T('คน'), T(`วัดผ่านหมด ${cur.passAllN.toLocaleString('th-TH')} ครั้ง · ${Math.round(pct(cur.allPass, cur.people) * 1000) / 10}% ของคนที่วัด`, 'b')],
+      [T('ไม่ผ่าน (อย่างน้อย 1 ครั้ง)', 'bad'), { v: cur.someFail, s: 'int' }, T('คน'), T(`ไม่ผ่าน ${cur.fail.toLocaleString('th-TH')} ครั้ง จาก ${cur.failPplN.toLocaleString('th-TH')} ครั้งที่คนกลุ่มนี้วัด`, 'b')],
+      [T('จำนวนครั้งทั้งหมด'), { v: cur.n, s: 'int' }, T('ครั้ง'), T(`ผ่าน ${cur.pass.toLocaleString('th-TH')} / ไม่ผ่าน ${cur.fail.toLocaleString('th-TH')} (${Math.round(pct(cur.fail, cur.n) * 1000) / 10}% ไม่ผ่าน)`, 'b')]);
+    const N1 = 'สรุปรายเดือน', r2 = months.length + 1, ser = (name, sheet, vc, r1b, r2b, color, extra) => Object.assign({ name, sheet, catCol: 0, valCol: vc, r1: r1b, r2: r2b, color }, extra);
+    const sheet1 = { name: N1, rows: s1, cols: wide.concat([4, 4]), freeze: { row: 1 }, charts: [
+      { kind: 'bar', stacked: true, title: 'จำนวนคน: ผ่านทั้งเดือน / ไม่ผ่าน', yTitle: 'คน', anchor: { col: 9, row: 0, cx: 5400000, cy: 2880000 }, series: [ser('ผ่านทั้งเดือน (คน)', N1, 2, 2, r2, COL.ok, { labels: true }), ser('ไม่ผ่านอย่างน้อย 1 ครั้ง (คน)', N1, 3, 2, r2, COL.bad, { labels: true })] },
+      { kind: 'bar', stacked: true, title: 'จำนวนครั้งที่วัด: ผ่าน / ไม่ผ่าน', yTitle: 'ครั้ง', anchor: { col: 9, row: 16, cx: 5400000, cy: 2880000 }, series: [ser('ผ่าน (ครั้ง)', N1, 5, 2, r2, COL.ok, { labels: true }), ser('ไม่ผ่าน (ครั้ง)', N1, 6, 2, r2, COL.bad, { labels: true })] }] };
+    // 2) แยกตามประเภท (เดือนที่เลือก)
+    const sheets = [sheet1];
+    if (gs.length > 1) {
+      const N2 = 'แยกตามประเภท', s2 = [HDR('ประเภท')]; gs.forEach(g => s2.push([T(g)].concat(stat(cur.byGroup[g]))));
+      s2.push([T('รวม', 'tb')].concat(stat(cur).map(c => Object.assign({}, c, { s: { int: 'ti', pct: 'tp' }[c.s] }))));
+      sheets.push({ name: N2, rows: s2, cols: wide.concat([4, 4]), freeze: { row: 1 }, charts: [{ kind: 'barh', stacked: true, title: `แยกตามประเภท · ${mlabel} (คน)`, yTitle: 'คน', anchor: { col: 9, row: 0, cx: 5400000, cy: 2520000 }, series: [ser('ผ่านทั้งเดือน (คน)', N2, 2, 2, gs.length + 1, COL.ok, { labels: true }), ser('ไม่ผ่านอย่างน้อย 1 ครั้ง (คน)', N2, 3, 2, gs.length + 1, COL.bad, { labels: true })] }] });
+    }
+    // 3) รายคน
+    const RANK = { fail: 0, ok: 1, none: 2 }, sorted = rows.slice().sort((a, c) => RANK[a.st] - RANK[c.st] || c.f - a.f || a.d.name.localeCompare(c.d.name, 'th'));
+    const s3 = [H('ชื่อ – สกุล', 'ทะเบียน', 'ประเภท', 'กะ', 'วัด (ครั้ง)', 'ผ่าน (ครั้ง)', 'ไม่ผ่าน (ครั้ง)', 'ผลเดือนนี้', 'เฉลี่ยบน', 'เฉลี่ยล่าง', 'สูงสุดบน', 'สูงสุดล่าง', 'หมายเหตุล่าสุด')];
+    const mr = x => x.d.all.filter(r => r.date.startsWith(smMonth));
+    sorted.forEach(x => { const rs = mr(x), S = rs.map(r => r.sys).filter(Boolean), D = rs.map(r => r.dia).filter(Boolean), ok = x.st === 'ok';
+      s3.push([T(x.d.name.trim()), T(x.d.plate || ''), T(x.d.group), T(x.d.shift), { v: x.n, s: 'int' }, { v: x.n ? x.p : null, s: 'int' }, { v: x.n ? x.f : null, s: 'int' },
+        T(x.st === 'ok' ? 'ผ่านทั้งเดือน' : x.st === 'fail' ? 'ไม่ผ่าน' : 'ไม่มีผลวัด', { ok: 'ok', fail: 'bad', none: 'none' }[x.st]), { v: S.length ? Math.round(avg(S) * 10) / 10 : null, s: 'dec' }, { v: D.length ? Math.round(avg(D) * 10) / 10 : null, s: 'dec' },
+        { v: S.length ? Math.max(...S) : null, s: 'int' }, { v: D.length ? Math.max(...D) : null, s: 'int' }, T(window.BPNotes ? BPNotes.summary(x.d) : '')]); });
+    sheets.push({ name: 'รายคน', rows: s3, cols: [26, 11, 12, 6, 10, 11, 14, 15, 10, 11, 10, 11, 48], freeze: { row: 1, col: 1 }, filter: `A1:M${s3.length}` });
+    // 4–5) กราฟรายคน (กราฟ Excel ต่อคน) + ข้อมูลที่กราฟอ้างถึง
+    const NB5 = 'ข้อมูลกราฟ', NC = 'กราฟรายคน', data = [], charts = [];
+    sorted.filter(x => x.n).forEach(x => {
+      const rs = mr(x).sort((a, b) => a.date.localeCompare(b.date) || (a.period === 'เช้า' ? -1 : 1));
+      data.push([{ v: `${x.d.name.trim()} · ${tag(x.d)} · กะ ${x.d.shift}`, s: 'b' }]);
+      data.push(H('วันที่', 'ตัวบน', 'ตัวล่าง', 'เกณฑ์ตัวบน (140)', 'เกณฑ์ตัวล่าง (90)'));
+      const r1 = data.length + 1; rs.forEach(r => data.push([T(dShort(r.date) + (r.period ? ' ' + r.period : '')), { v: r.sys, s: 'int' }, { v: r.dia, s: 'int' }, { v: 140, s: 'int' }, { v: 90, s: 'int' }]));
+      const r2e = data.length; data.push([]);
+      const k = charts.length, dp = key => rs.map((r, i) => (r[key] != null && r[key] >= (key === 'sys' ? 140 : 90)) ? { idx: i, color: COL.bad } : null).filter(Boolean);
+      charts.push({ kind: 'line', title: `${x.d.name.trim()} · ${tag(x.d)} · กะ ${x.d.shift} — ${x.f ? `ไม่ผ่าน ${x.f}/${x.n} ครั้ง` : `ผ่านทั้งเดือน ${x.n} ครั้ง`}`, yMin: 60, yMax: 180, yTitle: 'mmHg',
+        anchor: { col: (k % 3) * 8, row: 2 + Math.floor(k / 3) * 15, cx: 4400000, cy: 2640000 },
+        series: [ser('ตัวบน', NB5, 1, r1, r2e, COL.sys, { marker: true, dpts: dp('sys') }), ser('ตัวล่าง', NB5, 2, r1, r2e, COL.dia, { marker: true, dpts: dp('dia') }), ser('เกณฑ์ 140', NB5, 3, r1, r2e, COL.ref, { dash: true }), ser('เกณฑ์ 90', NB5, 4, r1, r2e, COL.ref, { dash: true })] });
+    });
+    sheets.push({ name: NC, rows: [[{ v: `กราฟความดันรายคน — ${mlabel} · ${scope} · ${charts.length} คน (จุดสีแดง = เกินเกณฑ์ · ข้อมูลอยู่ในแผ่น "${NB5}")`, s: 'title' }]], charts });
+    sheets.push({ name: NB5, rows: data, cols: [30, 10, 10, 18, 18] });
+    // 6) เงื่อนไข
+    const when = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
+    sheets.push({ name: 'เงื่อนไข', cols: [20, 90], rows: [[{ v: 'สรุปรายเดือน — ผลวัดความดัน พนักงานขับรถ', s: 'title' }], [],
+      [T('เดือนที่เลือก', 'b'), T(mlabel + (smMonth === thisMonth ? ' (ยังไม่จบเดือน — ตัวเลขอาจเปลี่ยนเมื่อมีผลวัดเพิ่ม)' : ''))], [T('ตัวกรอง', 'b'), T(scope)],
+      [T('ผ่าน', 'b'), T('ค่าที่วัดไม่เกิน 140/90 (ความดันต่ำนับเป็นผ่าน)')], [T('ผ่านทั้งเดือน', 'b'), T('ทุกครั้งที่วัดในเดือนนั้นผ่านหมด')], [T('ไม่ผ่าน', 'b'), T('มีอย่างน้อย 1 ครั้งที่เกิน 140/90 (วัดวันละ 2 ครั้ง นับทุกครั้ง)')],
+      [T('สร้างเมื่อ', 'b'), T(when + ' (เวลาไทย)')], [T('แหล่งข้อมูล', 'b'), T((DATA.sources || []).join(', '))], [T('Made By', 'b'), T('Suwarot Thanabat · L150081')]] });
+    const blob = await BPXlsx.build({ sheets });
+    const part = v => String(v).replace(/[^A-Za-z0-9-]+/g, '');
+    exDownload(blob, ['BP', 'monthly-summary', smMonth, group !== 'ALL' ? part(group) : '', shift !== 'ALL' ? 'shift' + part(shift) : ''].filter(Boolean).join('_') + '.xlsx');
+  } catch (e) { console.warn('สร้าง Excel ไม่สำเร็จ', e); alert('สร้างไฟล์ Excel ไม่สำเร็จ (ตรวจอินเทอร์เน็ต) — ลองใหม่อีกครั้ง'); }
+  finally { btn.disabled = false; btn.textContent = label; }
 }
 // พิมพ์ / บันทึกเป็น PDF: กราฟรายคนทั้งหมดในหน้าเดียวต่อเนื่อง (A4 แนวนอน หลายคอลัมน์)
 function smPrint(shown, dates) {
@@ -1141,6 +1215,7 @@ function renderMonthly() {
   $('smGrid').innerHTML = (smView === 'grid' ? `<div class="sm-leg" style="grid-column:1/-1"><span><i style="border-color:var(--sys)"></i>ตัวบน</span><span><i style="border-color:var(--dia)"></i>ตัวล่าง</span><span><i style="border-top-style:dashed;border-color:var(--ref)"></i>เกณฑ์ 140 / 90</span><span><b style="color:#c92a2a">●</b> จุดสีแดง = เกินเกณฑ์</span></div>` + (shown.map(x => smCard(x, dates)).join('') || '<div class="empty" style="grid-column:1/-1">ไม่มีรายชื่อในกลุ่มนี้</div>') : '');
   $('smGrid').querySelectorAll('.namebtn').forEach(bt => bt.onclick = () => { const id = +bt.dataset.id; if (!DATA.drivers.some(x => x.id === id)) setMonth(smMonth); selectPerson(id); });
   $('smPrint').onclick = () => smPrint(shown, dates);
+  SM = { ds, M, months, cur, rows, dates, thisMonth, gs: Object.keys(cur.byGroup).sort((a, b) => (a !== 'TPT') - (b !== 'TPT') || a.localeCompare(b)) };
   const COLS = [['name', 'ชื่อ – สกุล', 0], ['grp', 'ทะเบียน / ประเภท', 0], ['shift', 'กะ', 0], ['n', 'วัด (ครั้ง)', 1], ['p', 'ผ่าน (ครั้ง)', 1], ['f', 'ไม่ผ่าน (ครั้ง)', 1], ['st', 'ผลเดือนนี้', 0]];
   const stTxt = { ok: '<span class="sm-ok-t">✅ ผ่านทั้งเดือน</span>', fail: '<span class="sm-bad-t">❌ ไม่ผ่าน</span>', none: '<span class="sub">⚪ ไม่มีผลวัด</span>' };
   $('smPeopleTable').innerHTML = `<thead><tr>${COLS.map(([k, l, num]) => `<th data-k="${k}" class="${num ? 'num' : ''}" tabindex="0" aria-sort="${k === smSortKey ? (smSortDir > 0 ? 'ascending' : 'descending') : 'none'}">${l}${k === smSortKey ? (smSortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
@@ -1832,6 +1907,7 @@ function buildFilters() {
   $('groupWrap').classList.toggle('hidden', DATA.groups.length < 2);
 }
 $('pShot').onclick = personShot;
+$('smXlsx').onclick = smExcel;
 $('smMonth').onchange = e => { smMonth = e.target.value; renderMonthly(); };
 $('smSortSel').onchange = e => { const [k, d] = e.target.value.split(':'); smSortKey = k; smSortDir = +d; renderMonthly(); };
 const qEl = $('q');
