@@ -22,6 +22,7 @@ import openpyxl
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(ROOT, "data")
 OUT = os.path.join(ROOT, "site", "data.json")
+INCLUDE_HIDDEN = os.environ.get("INCLUDE_HIDDEN_SHEETS") == "1"
 
 NAME_HEADER = "ชื่อพนักงานขับรถ"
 SUB_LABELS = {"บน": "sys", "ล่าง": "dia", "ชีพจร": "pulse"}
@@ -193,7 +194,14 @@ def main():
         # เวลาบันทึกไฟล์ล่าสุดจาก Excel เอง (docProps — เป็น UTC) — mtime ของไฟล์ใน GitHub Actions คือเวลา checkout ใช้ไม่ได้
         mod = getattr(wb.properties, "modified", None)
         modified[f] = mod.replace(tzinfo=timezone.utc).isoformat(timespec="seconds") if isinstance(mod, datetime) else ""
+        # ชีตที่ซ่อนอยู่ (เช่น "กะ A"/"กะ B" รุ่นเก่า) ไม่ใช่ข้อมูลที่ผู้ใช้เห็นในไฟล์ → ข้าม ไม่งั้นเว็บมีค่า/ชื่อที่ไม่มีในไฟล์ที่เปิดดู
+        # (เคยทำให้ชื่อสะกดต่างกันกลายเป็น 2 คน) · ตั้ง INCLUDE_HIDDEN_SHEETS=1 ถ้าต้องการอ่านชีตที่ซ่อนด้วย
+        hidden = [ws.title for ws in wb.worksheets if ws.sheet_state != "visible"]
+        if hidden and not INCLUDE_HIDDEN:
+            print(f"ข้ามชีตที่ซ่อนอยู่ใน {os.path.basename(f)}: {', '.join(hidden)}")
         for ws in wb.worksheets:
+            if ws.sheet_state != "visible" and not INCLUDE_HIDDEN:
+                continue
             for p in parse_sheet(ws, (today.year, today.month)):
                 # "forklift A,B" กับ "Forklift A,B" = ประเภทเดียวกัน (ใช้ตัวสะกดที่เจอครั้งแรก)
                 p["group"] = group_names.setdefault(p["group"].casefold(), p["group"])
