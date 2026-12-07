@@ -298,6 +298,9 @@ a.ex-btn{text-decoration:none}
 .sm-det summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
 .sm-det .al-names{margin-top:8px}
 .sm-bad-t{color:var(--crit-ink)}.sm-ok-t{color:var(--good-ink)}
+.sm-seg{margin:0 0 10px}
+.sm-seg button{display:inline-flex;gap:4px}
+#smPeopleTable tr.click{cursor:pointer}
 tr.sm-sel td{background:var(--surface-2);font-weight:600}
 /* หมายเหตุ / การติดตาม */
 .nb{display:inline-block;font-size:11.5px;font-weight:600;line-height:1.3;padding:2px 7px;border-radius:999px;background:#e6f0fb;color:#16467f;white-space:nowrap;vertical-align:middle}
@@ -585,10 +588,11 @@ tbody tr.click{transition:background .15s}
       <h2>เทียบทุกเดือน</h2>
       <div class="tbl-wrap" tabindex="0" role="region" aria-label="ตารางเทียบทุกเดือน (เลื่อนดูได้)"><table id="smMonthTable"></table></div>
     </div>
-    <div class="card">
-      <h2>รายชื่อของเดือนที่เลือก</h2>
-      <details id="smFailList" class="sm-det" open><summary id="smFailSum">❌ ไม่ผ่าน</summary><div class="al-names" id="smFailBody"></div></details>
-      <details id="smPassList" class="sm-det"><summary id="smPassSum">✅ ผ่านทั้งเดือน</summary><div class="al-names" id="smPassBody"></div></details>
+    <div class="card" id="smPeopleCard">
+      <h2 id="smPeopleTitle">รายชื่อแต่ละคน</h2>
+      <div class="desc">ผลของแต่ละคนในเดือนที่เลือก · กดหัวคอลัมน์เพื่อเรียง · กดชื่อเพื่อดูประวัติรายคน</div>
+      <div class="seg sm-seg" id="smSeg" role="group" aria-label="กรองรายชื่อตามผล"></div>
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="ตารางรายชื่อแต่ละคน (เลื่อนดูได้)"><table id="smPeopleTable"></table></div>
     </div>
     </div>
 
@@ -967,7 +971,7 @@ function renderOverview() {
 
 // ================= สรุปรายเดือน =================
 // ผ่าน = ไม่เกิน 140/90 · ผ่านทั้งเดือน = ทุกครั้งที่วัดในเดือนนั้นผ่านหมด · ใช้ข้อมูลทุกเดือน (FULL) ตามตัวกรองประเภท/กะ ไม่ขึ้นกับตัวเลือกเดือนด้านบน
-let smMonth = null;
+let smMonth = null, smFilter = 'ALL', smSortKey = 'st', smSortDir = 1;
 const SM_OK = '#1b7f3b', SM_BAD = '#c92a2a';
 function monthStats(ds) {
   const M = {}, blank = () => ({ people: 0, allPass: 0, someFail: 0, n: 0, pass: 0, fail: 0, passAllN: 0, failPplN: 0 });
@@ -999,12 +1003,13 @@ function renderMonthly() {
   const note = $('smNote');
   note.classList.toggle('hidden', smMonth !== thisMonth);
   if (smMonth === thisMonth) note.textContent = `เดือนนี้ยังไม่จบ — ข้อมูลถึง ${dLong(lastDay)} · "ผ่านทั้งเดือน" คือยังไม่มีครั้งที่ไม่ผ่านจนถึงตอนนี้ ตัวเลขอาจเปลี่ยนเมื่อมีผลวัดเพิ่ม`;
-  const kpi = (cls, k, v, u, h) => `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div><div class="h">${h}</div></div>`;
+  const kpi = (cls, k, v, u, h, go) => go ? `<button type="button" class="kpi kpi-btn ${cls}" data-go="${go}"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div><div class="h">${h}</div><span class="go">ดูรายชื่อ ›</span></button>` : `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div><div class="h">${h}</div></div>`;
   $('smKpis').innerHTML =
     kpi('', '👥 คนที่วัดในเดือนนี้', cur.people, 'คน', `วัดรวม ${cur.n.toLocaleString('th-TH')} ครั้ง`) +
-    kpi('sm-ok', '✅ ผ่านทั้งเดือน', cur.allPass, 'คน', `วัดผ่านหมด ${cur.passAllN.toLocaleString('th-TH')} ครั้ง · ${pctTxt(cur.allPass, cur.people)} ของคนที่วัด`) +
-    kpi('sm-bad', '❌ ไม่ผ่าน (อย่างน้อย 1 ครั้ง)', cur.someFail, 'คน', `ไม่ผ่าน ${cur.fail.toLocaleString('th-TH')} ครั้ง จาก ${cur.failPplN.toLocaleString('th-TH')} ครั้งที่คนกลุ่มนี้วัด`) +
+    kpi('sm-ok', '✅ ผ่านทั้งเดือน', cur.allPass, 'คน', `วัดผ่านหมด ${cur.passAllN.toLocaleString('th-TH')} ครั้ง · ${pctTxt(cur.allPass, cur.people)} ของคนที่วัด`, 'ok') +
+    kpi('sm-bad', '❌ ไม่ผ่าน (อย่างน้อย 1 ครั้ง)', cur.someFail, 'คน', `ไม่ผ่าน ${cur.fail.toLocaleString('th-TH')} ครั้ง จาก ${cur.failPplN.toLocaleString('th-TH')} ครั้งที่คนกลุ่มนี้วัด`, 'fail') +
     kpi('', 'จำนวนครั้งทั้งหมด', `${cur.pass.toLocaleString('th-TH')} / ${cur.fail.toLocaleString('th-TH')}`, 'ครั้ง', `ผ่าน / ไม่ผ่าน · ไม่ผ่าน ${pctTxt(cur.fail, cur.n)}`);
+  document.querySelectorAll('#smKpis [data-go]').forEach(b => b.onclick = () => { smFilter = b.dataset.go; renderMonthly(); requestAnimationFrame(() => $('smPeopleCard').scrollIntoView({ behavior: 'smooth', block: 'start' })); });
   // ---- กราฟข้ามเดือน
   const lg = (id, a, b) => { $(id).innerHTML = `<span><i class="sw" style="background:${SM_OK}"></i>${a}</span><span><i class="sw" style="background:${SM_BAD}"></i>${b}</span>`; };
   lg('smLegend1', 'ผ่านทั้งเดือน (คน)', 'ไม่ผ่านอย่างน้อย 1 ครั้ง (คน)'); lg('smLegend2', 'ผ่าน (ครั้ง)', 'ไม่ผ่าน (ครั้ง)');
@@ -1040,12 +1045,25 @@ function renderMonthly() {
   // ---- ตารางเทียบทุกเดือน
   $('smMonthTable').innerHTML = `<thead><tr><th>เดือน</th><th class="num">คนที่วัด</th><th class="num">ผ่านทั้งเดือน (คน)</th><th class="num">ไม่ผ่าน (คน)</th><th class="num">วัดทั้งหมด (ครั้ง)</th><th class="num">ผ่าน (ครั้ง)</th><th class="num">ไม่ผ่าน (ครั้ง)</th><th class="num">% ไม่ผ่าน</th></tr></thead><tbody>` +
     months.slice().reverse().map(m => { const e = M[m]; return `<tr class="${m === smMonth ? 'sm-sel' : ''}"><td>${monthLabel(m)}${m === thisMonth ? ' <span class="sub">(ยังไม่จบเดือน)</span>' : ''}</td><td class="num">${e.people}</td><td class="num sm-ok-t">${e.allPass}</td><td class="num sm-bad-t">${e.someFail}</td><td class="num">${e.n.toLocaleString('th-TH')}</td><td class="num">${e.pass.toLocaleString('th-TH')}</td><td class="num">${e.fail.toLocaleString('th-TH')}</td><td class="num">${pctTxt(e.fail, e.n)}</td></tr>`; }).join('') + '</tbody>';
-  // ---- รายชื่อ
-  const chip2 = x => `<button class="al-item al-name" type="button" data-id="${x.d.id}"><span>${esc(x.d.name)}${NB(x.d)}</span><span class="v">${x.f ? `ไม่ผ่าน ${x.f}/${x.n} ครั้ง` : `ผ่านหมด ${x.n} ครั้ง`}</span><span class="m">${esc(tag(x.d))} · กะ ${esc(x.d.shift)}</span></button>`;
-  const fails = cur.list.filter(x => x.f).sort((a, b) => b.f - a.f || a.d.name.localeCompare(b.d.name, 'th')), oks = cur.list.filter(x => !x.f).sort((a, b) => a.d.name.localeCompare(b.d.name, 'th'));
-  $('smFailSum').textContent = `❌ ไม่ผ่าน ${fails.length} คน (เรียงตามจำนวนครั้งที่ไม่ผ่าน)`; $('smPassSum').textContent = `✅ ผ่านทั้งเดือน ${oks.length} คน`;
-  $('smFailBody').innerHTML = fails.map(chip2).join('') || '<span class="sub">ไม่มี</span>'; $('smPassBody').innerHTML = oks.map(chip2).join('') || '<span class="sub">ไม่มี</span>';
-  document.querySelectorAll('#smFailBody .al-item, #smPassBody .al-item').forEach(b => b.onclick = () => { const id = +b.dataset.id; if (!DATA.drivers.some(x => x.id === id)) setMonth(smMonth); selectPerson(id); });
+  // ---- รายชื่อแต่ละคน (ทุกคนในตัวกรอง รวมคนที่ไม่มีผลวัดในเดือนนี้)
+  const rows = ds.map(d => { const rs = d.all.filter(r => r.date.startsWith(smMonth)), f = rs.filter(r => LV[r.st].over).length; return { d, n: rs.length, f, p: rs.length - f, st: !rs.length ? 'none' : f ? 'fail' : 'ok' }; });
+  const cnt = k => k === 'ALL' ? rows.length : rows.filter(x => x.st === k).length;
+  const SEGS = [['ALL', 'ทั้งหมด'], ['fail', '❌ ไม่ผ่าน'], ['ok', '✅ ผ่านทั้งเดือน'], ['none', '⚪ ไม่มีผลวัด']];
+  if (!SEGS.some(x => x[0] === smFilter)) smFilter = 'ALL';
+  $('smSeg').innerHTML = SEGS.map(([k, l]) => `<button type="button" data-v="${k}" class="${k === smFilter ? 'on' : ''}" aria-pressed="${k === smFilter}">${l} ${cnt(k)}</button>`).join('');
+  $('smSeg').querySelectorAll('button').forEach(b => b.onclick = () => { smFilter = b.dataset.v; renderMonthly(); });
+  $('smPeopleTitle').textContent = `รายชื่อแต่ละคน · ${monthLabel(smMonth)}`;
+  const RANK = { fail: 0, ok: 1, none: 2 }, byName = (a, c) => a.d.name.localeCompare(c.d.name, 'th');
+  const cmp = { st: (a, c) => RANK[a.st] - RANK[c.st] || c.f - a.f || byName(a, c), name: byName, grp: (a, c) => (a.d.plate || a.d.group).localeCompare(c.d.plate || c.d.group, 'th') || byName(a, c),
+    shift: (a, c) => a.d.shift.localeCompare(c.d.shift) || byName(a, c), n: (a, c) => a.n - c.n || byName(a, c), p: (a, c) => a.p - c.p || byName(a, c), f: (a, c) => a.f - c.f || byName(a, c) }[smSortKey] || (() => 0);
+  const shown = rows.filter(x => smFilter === 'ALL' || x.st === smFilter).sort((a, c) => cmp(a, c) * smSortDir);
+  const COLS = [['name', 'ชื่อ – สกุล', 0], ['grp', 'ทะเบียน / ประเภท', 0], ['shift', 'กะ', 0], ['n', 'วัด (ครั้ง)', 1], ['p', 'ผ่าน (ครั้ง)', 1], ['f', 'ไม่ผ่าน (ครั้ง)', 1], ['st', 'ผลเดือนนี้', 0]];
+  const stTxt = { ok: '<span class="sm-ok-t">✅ ผ่านทั้งเดือน</span>', fail: '<span class="sm-bad-t">❌ ไม่ผ่าน</span>', none: '<span class="sub">⚪ ไม่มีผลวัด</span>' };
+  $('smPeopleTable').innerHTML = `<thead><tr>${COLS.map(([k, l, num]) => `<th data-k="${k}" class="${num ? 'num' : ''}" tabindex="0" aria-sort="${k === smSortKey ? (smSortDir > 0 ? 'ascending' : 'descending') : 'none'}">${l}${k === smSortKey ? (smSortDir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr></thead><tbody>` +
+    (shown.map(x => `<tr class="click" data-id="${x.d.id}"><td><button class="namebtn" type="button" data-id="${x.d.id}">${esc(x.d.name)}</button>${NB(x.d)}</td><td>${esc(tag(x.d))}</td><td>${esc(x.d.shift)}</td><td class="num">${x.n}</td><td class="num">${x.n ? x.p : '–'}</td><td class="num">${x.n ? x.f : '–'}</td><td>${stTxt[x.st]}</td></tr>`).join('') || `<tr><td colspan="7" class="empty">ไม่มีรายชื่อในกลุ่มนี้</td></tr>`) + '</tbody>';
+  $('smPeopleTable').querySelectorAll('th').forEach(th => { const go = () => { const k = th.dataset.k; if (smSortKey === k) smSortDir *= -1; else { smSortKey = k; smSortDir = (k === 'name' || k === 'grp' || k === 'shift' || k === 'st') ? 1 : -1; } renderMonthly(); const t = $('smPeopleTable').querySelector(`th[data-k="${k}"]`); if (t) t.focus(); };
+    th.onclick = go; th.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; });
+  $('smPeopleTable').querySelectorAll('tbody tr.click').forEach(tr => tr.onclick = () => { const id = +tr.dataset.id; if (!DATA.drivers.some(x => x.id === id)) setMonth(smMonth); selectPerson(id); });
 }
 
 function lineDs(label, data, color, extra) {
