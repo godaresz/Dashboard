@@ -286,6 +286,19 @@ footer{color:var(--text-3);font-size:12.5px;margin-top:8px}
 .ex-src .fsize{font-size:12.5px;color:var(--text-3)}
 a.ex-btn{text-decoration:none}
 .ex-btn.src{background:#0f6e5c}
+/* สรุปรายเดือน */
+.sm-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 12px}
+.sm-pick label{font-size:13px;font-weight:600;color:var(--text-2)}
+.sm-pick select{min-width:0;width:auto;font-weight:600}
+.sm-scope{font-size:13px;color:var(--text-3)}
+.sm-note{margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn-ink);font-size:13.5px}
+.sm-ok .v{color:var(--good-ink)}.sm-bad .v{color:var(--crit-ink)}
+.chart-box.sm{height:220px;margin-bottom:12px}
+.sm-det{margin-top:10px;border:1px solid var(--border);border-radius:12px;padding:8px 12px;background:var(--surface)}
+.sm-det summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
+.sm-det .al-names{margin-top:8px}
+.sm-bad-t{color:var(--crit-ink)}.sm-ok-t{color:var(--good-ink)}
+tr.sm-sel td{background:var(--surface-2);font-weight:600}
 /* หมายเหตุ / การติดตาม */
 .nb{display:inline-block;font-size:11.5px;font-weight:600;line-height:1.3;padding:2px 7px;border-radius:999px;background:#e6f0fb;color:#16467f;white-space:nowrap;vertical-align:middle}
 .nb.warn{background:#fdecea;color:#9d1c12}
@@ -502,6 +515,7 @@ tbody tr.click{transition:background .15s}
       <button role="tab" id="tab-charts" data-tab="charts" aria-selected="true">📊 แนวโน้ม</button>
       <button role="tab" id="tab-list" data-tab="list" aria-selected="false">👥 รายชื่อทั้งหมด <span class="c" id="tabListN"></span></button>
       <button role="tab" id="tab-heat" data-tab="heat" aria-selected="false">🗓️ ตารางสีรายวัน</button>
+      <button role="tab" id="tab-month" data-tab="month" aria-selected="false">📆 สรุปรายเดือน</button>
       <button role="tab" id="tab-export" data-tab="export" aria-selected="false">📥 ดึงข้อมูล</button>
       <span class="tab-ink" id="tabInk" aria-hidden="true"></span>
     </div>
@@ -536,6 +550,45 @@ tbody tr.click{transition:background .15s}
       <h2>ตารางสีรายวัน</h2>
       <div class="desc">ตัวเลขบน = ค่าบน (SYS) · ตัวเลขล่าง = ค่าล่าง (DIA) · สีตามระดับ · ช่องเทา = ไม่มีข้อมูล</div>
       <div class="tbl-wrap"><table class="hm" id="heatmap"></table></div>
+    </div>
+    </div>
+
+    <div class="tabpanel hidden" data-panel="month">
+    <div class="card">
+      <h2>สรุปรายเดือน</h2>
+      <div class="desc"><b>ผ่าน</b> = ค่าที่วัดไม่เกิน 140/90 · <b>ผ่านทั้งเดือน</b> = ทุกครั้งที่วัดในเดือนนั้นผ่านหมด · <b>ไม่ผ่าน</b> = มีอย่างน้อย 1 ครั้งที่เกิน 140/90 · นับตามตัวกรองประเภท/กะด้านบน (วัดวันละ 2 ครั้ง นับทุกครั้ง)</div>
+      <div class="sm-pick"><label for="smMonth">เดือน</label><select id="smMonth"></select><span class="sm-scope" id="smScope"></span></div>
+      <div class="sm-note hidden" id="smNote" role="status"></div>
+      <div class="kpis" id="smKpis"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>จำนวนคน: ผ่านทั้งเดือน / ไม่ผ่าน</h2>
+        <div class="desc">แต่ละแท่ง = 1 เดือน · กดแท่งเพื่อเลือกเดือนที่ดูรายละเอียด</div>
+        <div class="serieslegend" id="smLegend1"></div>
+        <div class="chart-box"><canvas id="smPeople" role="img" aria-label="กราฟจำนวนคนที่ผ่านทั้งเดือนและไม่ผ่าน รายเดือน"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>จำนวนครั้งที่วัด: ผ่าน / ไม่ผ่าน</h2>
+        <div class="desc">นับทุกครั้งที่วัด · ชี้ที่แท่งเพื่อดู % ที่ไม่ผ่าน</div>
+        <div class="serieslegend" id="smLegend2"></div>
+        <div class="chart-box"><canvas id="smReadings" role="img" aria-label="กราฟจำนวนครั้งที่วัดผ่านและไม่ผ่าน รายเดือน"></canvas></div>
+      </div>
+    </div>
+    <div class="card" id="smGroupCard">
+      <h2 id="smGroupTitle">แยกตามประเภท</h2>
+      <div class="desc">เฉพาะเดือนที่เลือกด้านบน</div>
+      <div class="chart-box sm"><canvas id="smGroup" role="img" aria-label="กราฟจำนวนคนที่ผ่านทั้งเดือนและไม่ผ่าน แยกตามประเภท"></canvas></div>
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="ตารางแยกตามประเภท (เลื่อนดูได้)"><table id="smGroupTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>เทียบทุกเดือน</h2>
+      <div class="tbl-wrap" tabindex="0" role="region" aria-label="ตารางเทียบทุกเดือน (เลื่อนดูได้)"><table id="smMonthTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>รายชื่อของเดือนที่เลือก</h2>
+      <details id="smFailList" class="sm-det" open><summary id="smFailSum">❌ ไม่ผ่าน</summary><div class="al-names" id="smFailBody"></div></details>
+      <details id="smPassList" class="sm-det"><summary id="smPassSum">✅ ผ่านทั้งเดือน</summary><div class="al-names" id="smPassBody"></div></details>
     </div>
     </div>
 
@@ -908,7 +961,91 @@ function renderOverview() {
 
   renderTable(ds);
   renderHeatmap(ds);
+  if (tab === 'month') renderMonthly();
   if (tab === 'export' && EX.inited) exBuild();
+}
+
+// ================= สรุปรายเดือน =================
+// ผ่าน = ไม่เกิน 140/90 · ผ่านทั้งเดือน = ทุกครั้งที่วัดในเดือนนั้นผ่านหมด · ใช้ข้อมูลทุกเดือน (FULL) ตามตัวกรองประเภท/กะ ไม่ขึ้นกับตัวเลือกเดือนด้านบน
+let smMonth = null;
+const SM_OK = '#1b7f3b', SM_BAD = '#c92a2a';
+function monthStats(ds) {
+  const M = {}, blank = () => ({ people: 0, allPass: 0, someFail: 0, n: 0, pass: 0, fail: 0, passAllN: 0, failPplN: 0 });
+  ds.forEach(d => {
+    const by = {}; d.all.forEach(r => (by[r.date.slice(0, 7)] = by[r.date.slice(0, 7)] || []).push(r));
+    Object.entries(by).forEach(([m, rs]) => {
+      const e = M[m] = M[m] || Object.assign(blank(), { m, byGroup: {}, list: [] });
+      const g = e.byGroup[d.group] = e.byGroup[d.group] || blank();
+      const f = rs.filter(r => LV[r.st].over).length;
+      [e, g].forEach(x => { x.people++; x.n += rs.length; x.fail += f; x.pass += rs.length - f; if (f) { x.someFail++; x.failPplN += rs.length; } else { x.allPass++; x.passAllN += rs.length; } });
+      e.list.push({ d, n: rs.length, f });
+    });
+  });
+  return M;
+}
+const pctTxt = (a, b) => b ? Math.round(a / b * 1000) / 10 + '%' : '–';
+function renderMonthly() {
+  if (!FULL) return;
+  const ds = FULL.drivers.filter(d => (group === 'ALL' || d.group === group) && (shift === 'ALL' || d.shift === shift));
+  const M = monthStats(ds), months = Object.keys(M).sort();
+  $('smScope').textContent = (group !== 'ALL' || shift !== 'ALL') ? `ตัวกรอง: ${group === 'ALL' ? 'ทุกประเภท' : group} · ${shift === 'ALL' ? 'ทุกกะ' : 'กะ ' + shift}` : 'ทุกประเภท ทุกกะ';
+  if (!months.length) { $('smKpis').innerHTML = '<div class="empty">ยังไม่มีข้อมูล</div>'; return; }
+  if (!smMonth || !M[smMonth]) smMonth = months[months.length - 1];
+  const sel = $('smMonth');
+  sel.innerHTML = months.slice().reverse().map(m => `<option value="${m}">${monthLabel(m)}</option>`).join('');
+  sel.value = smMonth;
+  const cur = M[smMonth], thisMonth = TH_TODAY().slice(0, 7);
+  const lastDay = [...new Set(cur.list.flatMap(x => x.d.all.filter(r => r.date.startsWith(smMonth)).map(r => r.date)))].sort().pop();
+  const note = $('smNote');
+  note.classList.toggle('hidden', smMonth !== thisMonth);
+  if (smMonth === thisMonth) note.textContent = `เดือนนี้ยังไม่จบ — ข้อมูลถึง ${dLong(lastDay)} · "ผ่านทั้งเดือน" คือยังไม่มีครั้งที่ไม่ผ่านจนถึงตอนนี้ ตัวเลขอาจเปลี่ยนเมื่อมีผลวัดเพิ่ม`;
+  const kpi = (cls, k, v, u, h) => `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div><div class="h">${h}</div></div>`;
+  $('smKpis').innerHTML =
+    kpi('', '👥 คนที่วัดในเดือนนี้', cur.people, 'คน', `วัดรวม ${cur.n.toLocaleString('th-TH')} ครั้ง`) +
+    kpi('sm-ok', '✅ ผ่านทั้งเดือน', cur.allPass, 'คน', `วัดผ่านหมด ${cur.passAllN.toLocaleString('th-TH')} ครั้ง · ${pctTxt(cur.allPass, cur.people)} ของคนที่วัด`) +
+    kpi('sm-bad', '❌ ไม่ผ่าน (อย่างน้อย 1 ครั้ง)', cur.someFail, 'คน', `ไม่ผ่าน ${cur.fail.toLocaleString('th-TH')} ครั้ง จาก ${cur.failPplN.toLocaleString('th-TH')} ครั้งที่คนกลุ่มนี้วัด`) +
+    kpi('', 'จำนวนครั้งทั้งหมด', `${cur.pass.toLocaleString('th-TH')} / ${cur.fail.toLocaleString('th-TH')}`, 'ครั้ง', `ผ่าน / ไม่ผ่าน · ไม่ผ่าน ${pctTxt(cur.fail, cur.n)}`);
+  // ---- กราฟข้ามเดือน
+  const lg = (id, a, b) => { $(id).innerHTML = `<span><i class="sw" style="background:${SM_OK}"></i>${a}</span><span><i class="sw" style="background:${SM_BAD}"></i>${b}</span>`; };
+  lg('smLegend1', 'ผ่านทั้งเดือน (คน)', 'ไม่ผ่านอย่างน้อย 1 ครั้ง (คน)'); lg('smLegend2', 'ผ่าน (ครั้ง)', 'ไม่ผ่าน (ครั้ง)');
+  chartBase();
+  const labels = months.map(m => monthLabel(m) + (m === thisMonth ? '*' : '')), gap = css('--surface'), ink = css('--text');
+  const sty = (c) => ({ backgroundColor: c, borderColor: ink, borderWidth: months.map(m => m === smMonth ? 2 : 0), borderSkipped: false, maxBarThickness: 64 });
+  // วาดใหม่หลังจบเหตุการณ์คลิก (destroy กราฟตัวเองกลาง handler ทำให้ Chart.js error)
+  const pick = (e, els) => { if (els.length) { smMonth = months[els[0].index]; setTimeout(renderMonthly, 0); } };
+  const base = unit => ({ maintainAspectRatio: false, onClick: pick, interaction: { mode: 'index', intersect: false },
+    plugins: { legend: { display: false }, tooltip: tooltipOpts({ callbacks: { title: it => monthLabel(months[it[0].dataIndex]), label: c => ` ${c.dataset.label}: ${c.raw.toLocaleString('th-TH')} ${unit}` } }) },
+    scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: unit } } } });
+  mk('smPeople', { type: 'bar', data: { labels, datasets: [
+    Object.assign({ label: 'ผ่านทั้งเดือน', data: months.map(m => M[m].allPass) }, sty(SM_OK)),
+    Object.assign({ label: 'ไม่ผ่านอย่างน้อย 1 ครั้ง', data: months.map(m => M[m].someFail) }, sty(SM_BAD))] }, options: base('คน') });
+  const o2 = base('ครั้ง'); o2.plugins.tooltip.callbacks.footer = it => { const e = M[months[it[0].dataIndex]]; return `ไม่ผ่าน ${pctTxt(e.fail, e.n)} จาก ${e.n.toLocaleString('th-TH')} ครั้ง`; };
+  mk('smReadings', { type: 'bar', data: { labels, datasets: [
+    Object.assign({ label: 'ผ่าน', data: months.map(m => M[m].pass) }, sty(SM_OK)),
+    Object.assign({ label: 'ไม่ผ่าน', data: months.map(m => M[m].fail) }, sty(SM_BAD))] }, options: o2 });
+  // ---- แยกตามประเภท (เดือนที่เลือก)
+  const gs = Object.keys(cur.byGroup).sort((a, b) => (a !== 'TPT') - (b !== 'TPT') || a.localeCompare(b));
+  $('smGroupCard').classList.toggle('hidden', gs.length < 2);
+  $('smGroupTitle').textContent = `แยกตามประเภท · ${monthLabel(smMonth)}`;
+  if (gs.length > 1) {
+    mk('smGroup', { type: 'bar', data: { labels: gs, datasets: [
+      { label: 'ผ่านทั้งเดือน', data: gs.map(g => cur.byGroup[g].allPass), backgroundColor: SM_OK, maxBarThickness: 40, borderColor: gap, borderWidth: { right: 2 } },
+      { label: 'ไม่ผ่านอย่างน้อย 1 ครั้ง', data: gs.map(g => cur.byGroup[g].someFail), backgroundColor: SM_BAD, maxBarThickness: 40 }] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: true, position: 'bottom' }, tooltip: tooltipOpts({ callbacks: { label: c => ` ${c.dataset.label}: ${c.raw} คน` } }) },
+        scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'คน' } }, y: { stacked: true, grid: { display: false } } } } });
+    const row = (n, e) => `<tr><td>${esc(n)}</td><td class="num">${e.people}</td><td class="num sm-ok-t">${e.allPass}</td><td class="num sm-bad-t">${e.someFail}</td><td class="num">${e.n.toLocaleString('th-TH')}</td><td class="num">${e.pass.toLocaleString('th-TH')}</td><td class="num">${e.fail.toLocaleString('th-TH')}</td><td class="num">${pctTxt(e.fail, e.n)}</td></tr>`;
+    $('smGroupTable').innerHTML = `<thead><tr><th>ประเภท</th><th class="num">คนที่วัด</th><th class="num">ผ่านทั้งเดือน (คน)</th><th class="num">ไม่ผ่าน (คน)</th><th class="num">วัดทั้งหมด (ครั้ง)</th><th class="num">ผ่าน (ครั้ง)</th><th class="num">ไม่ผ่าน (ครั้ง)</th><th class="num">% ไม่ผ่าน</th></tr></thead><tbody>${gs.map(g => row(g, cur.byGroup[g])).join('')}${row('รวม', cur)}</tbody>`;
+  }
+  // ---- ตารางเทียบทุกเดือน
+  $('smMonthTable').innerHTML = `<thead><tr><th>เดือน</th><th class="num">คนที่วัด</th><th class="num">ผ่านทั้งเดือน (คน)</th><th class="num">ไม่ผ่าน (คน)</th><th class="num">วัดทั้งหมด (ครั้ง)</th><th class="num">ผ่าน (ครั้ง)</th><th class="num">ไม่ผ่าน (ครั้ง)</th><th class="num">% ไม่ผ่าน</th></tr></thead><tbody>` +
+    months.slice().reverse().map(m => { const e = M[m]; return `<tr class="${m === smMonth ? 'sm-sel' : ''}"><td>${monthLabel(m)}${m === thisMonth ? ' <span class="sub">(ยังไม่จบเดือน)</span>' : ''}</td><td class="num">${e.people}</td><td class="num sm-ok-t">${e.allPass}</td><td class="num sm-bad-t">${e.someFail}</td><td class="num">${e.n.toLocaleString('th-TH')}</td><td class="num">${e.pass.toLocaleString('th-TH')}</td><td class="num">${e.fail.toLocaleString('th-TH')}</td><td class="num">${pctTxt(e.fail, e.n)}</td></tr>`; }).join('') + '</tbody>';
+  // ---- รายชื่อ
+  const chip2 = x => `<button class="al-item al-name" type="button" data-id="${x.d.id}"><span>${esc(x.d.name)}${NB(x.d)}</span><span class="v">${x.f ? `ไม่ผ่าน ${x.f}/${x.n} ครั้ง` : `ผ่านหมด ${x.n} ครั้ง`}</span><span class="m">${esc(tag(x.d))} · กะ ${esc(x.d.shift)}</span></button>`;
+  const fails = cur.list.filter(x => x.f).sort((a, b) => b.f - a.f || a.d.name.localeCompare(b.d.name, 'th')), oks = cur.list.filter(x => !x.f).sort((a, b) => a.d.name.localeCompare(b.d.name, 'th'));
+  $('smFailSum').textContent = `❌ ไม่ผ่าน ${fails.length} คน (เรียงตามจำนวนครั้งที่ไม่ผ่าน)`; $('smPassSum').textContent = `✅ ผ่านทั้งเดือน ${oks.length} คน`;
+  $('smFailBody').innerHTML = fails.map(chip2).join('') || '<span class="sub">ไม่มี</span>'; $('smPassBody').innerHTML = oks.map(chip2).join('') || '<span class="sub">ไม่มี</span>';
+  document.querySelectorAll('#smFailBody .al-item, #smPassBody .al-item').forEach(b => b.onclick = () => { const id = +b.dataset.id; if (!DATA.drivers.some(x => x.id === id)) setMonth(smMonth); selectPerson(id); });
 }
 
 function lineDs(label, data, color, extra) {
@@ -1541,12 +1678,13 @@ else if (window.Chart) { Chart.defaults.animation.duration = 800; Chart.defaults
 let tab = 'charts';
 try { tab = localStorage.getItem('bp-tab') || 'charts'; } catch (e) {}
 function showTab(t, focus) {
-  if (!['charts', 'list', 'heat', 'export'].includes(t)) t = 'charts';
+  if (!['charts', 'list', 'heat', 'month', 'export'].includes(t)) t = 'charts';
   tab = t;
   try { localStorage.setItem('bp-tab', t); } catch (e) {}
   document.querySelectorAll('#tabs [role="tab"]').forEach(b => { const on = b.dataset.tab === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
   document.querySelectorAll('.tabpanel').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== t));
   if (t === 'heat') scrollHeatToLatest();
+  if (t === 'month' && DATA) renderMonthly();   // กราฟต้องวาดตอนมองเห็น (ขนาดกล่องไม่เป็น 0)
   if (t === 'export' && DATA) exOpen();
   moveTabInk();
   if (DATA) playIn(document.querySelector(`.tabpanel[data-panel="${t}"]`), 1400);
@@ -1592,6 +1730,7 @@ function buildFilters() {
   $('groupWrap').classList.toggle('hidden', DATA.groups.length < 2);
 }
 $('pShot').onclick = personShot;
+$('smMonth').onchange = e => { smMonth = e.target.value; renderMonthly(); };
 const qEl = $('q');
 qEl.addEventListener('input', () => {
   query = qEl.value.trim();
